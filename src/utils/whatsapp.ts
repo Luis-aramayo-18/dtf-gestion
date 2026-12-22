@@ -41,9 +41,6 @@ export function buildOrderReadyWhatsAppUrl(params: {
 
   const clientName = params.clientName?.trim() || "Cliente";
   const formattedTotal = `$${Number(params.total).toLocaleString("es-AR")}`;
-  const detail = params.serviceName
-    ? ` (${params.serviceName}${params.meters ? ` - ${params.meters} m` : ""})`
-    : "";
 
   const message = `Hola ${clientName}, tu impresión ya está lista para ser retirada de calle Av Salta 785 (atras de la garita), tocar timbre
 Horario 9:30 a 20:00 hs
