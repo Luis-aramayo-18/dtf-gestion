@@ -1,4 +1,6 @@
-export function formatArgentineWhatsAppPhone(rawPhone?: string | null): string | null {
+export function formatArgentineWhatsAppPhone(
+  rawPhone?: string | null,
+): string | null {
   if (!rawPhone) return null;
 
   // Dejar solo dígitos
@@ -43,7 +45,13 @@ export function buildOrderReadyWhatsAppUrl(params: {
     ? ` (${params.serviceName}${params.meters ? ` - ${params.meters} m` : ""})`
     : "";
 
-  const message = `Hola ${clientName}! Tu pedido${detail} ya está listo para retirar. El total es ${formattedTotal}.`;
+  const message = `Hola ${clientName}, tu impresión ya está lista para ser retirada de calle Av Salta 785 (atras de la garita), tocar timbre
+Horario 9:30 a 20:00 hs
+Sábado 10:00 a 17:00 hs
+
+Te paso tu saldo: $${formattedTotal}
+Alias: dtf.pablo
+Titular: Barrionuevo Micaela`;
 
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 }
