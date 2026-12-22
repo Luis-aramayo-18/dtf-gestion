@@ -6,8 +6,10 @@ import type {
   UpdateOrderStatusPayload,
   RpcResponse
 } from "../types/orders";
-import { buildOrderReadyWhatsAppUrl } from "../../../utils/whatsapp";
+
 import { OrderStatusModal } from "./OrderStatusModal";
+
+import { buildOrderReadyWhatsAppUrl } from "../../../utils/whatsapp";
 
 export type PaymentMethod = "cash" | "transfer" | null;
 

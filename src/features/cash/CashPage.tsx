@@ -15,7 +15,6 @@ import { CashClosureModal } from "./components/CashClosureModal";
 import { PageHeader } from "../../components/PageHeader";
 import { Toast } from "../../components/Toast";
 
-
 export function CashPage() {
   const {
     filters,
@@ -37,6 +36,11 @@ export function CashPage() {
   const [activeTab, setActiveTab] = useState<CashTab>("movements");
   const [isExpenseOpen, setIsExpenseOpen] = useState(false);
   const [isClosureOpen, setIsClosureOpen] = useState(false);
+
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
 
   return (
     <div className="space-y-6">
@@ -125,6 +129,14 @@ export function CashPage() {
         onClose={() => setIsClosureOpen(false)}
         onConfirm={closeCash}
       />
+
+      {toast && (
+        <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={() => setToast(null)}
+        />
+      )}
     </div>
   );
 }

@@ -164,33 +164,33 @@ export function OrderStatusModal({
 
   return (
     <Modal isOpen={Boolean(order)} onClose={onClose} maxWidth="md">
+      {/* HEADER */}
+      <header className="flex items-end justify-between gap-4 pb-4 mx-4 mb-4 border-b border-gray-100 dark:border-gray-800/80 shrink-0">
+        <div className="min-w-0">
+          <span className="block text-[11px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">
+            Cliente
+          </span>
+          <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white truncate">
+            {clientName}
+          </h2>
+        </div>
+
+        <div className="text-right shrink-0">
+          <span className="block text-[11px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">
+            Total
+          </span>
+          <span className="text-lg font-extrabold tracking-tight text-orange-600 dark:text-orange-400 tabular-nums">
+            {formatCurrency(order.total)}
+          </span>
+        </div>
+      </header>
+
       <form
         onSubmit={handleSubmit}
-        className="divide-y divide-gray-100 dark:divide-gray-800/90"
+        className="flex flex-col flex-1 min-h-0"
       >
-        {/* HEADER */}
-        <header className="flex items-end justify-between gap-4 pb-4">
-          <div className="min-w-0">
-            <span className="block text-[11px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">
-              Cliente
-            </span>
-            <h2 className="text-lg font-bold tracking-tight text-gray-900 dark:text-white truncate">
-              {clientName}
-            </h2>
-          </div>
-
-          <div className="text-right shrink-0">
-            <span className="block text-[11px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">
-              Total
-            </span>
-            <span className="text-lg font-extrabold tracking-tight text-orange-600 dark:text-orange-400 tabular-nums">
-              {formatCurrency(order.total)}
-            </span>
-          </div>
-        </header>
-
         {/* MAIN */}
-        <main className="py-4 space-y-4">
+        <main className="flex-1 min-h-0 overflow-y-auto px-4 space-y-4 py-2">
           {error && (
             <div className="px-3 py-2 rounded-xl text-xs bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">
               {error}
@@ -291,7 +291,7 @@ export function OrderStatusModal({
         </main>
 
         {/* FOOTER */}
-        <footer className="pt-4">
+        <footer className="py-4 mx-4 mt-4 border-t border-gray-100 dark:border-gray-800/80 shrink-0">
           <ActionButton
             type="submit"
             disabled={submitting}
