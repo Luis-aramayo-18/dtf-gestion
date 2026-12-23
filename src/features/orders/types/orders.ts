@@ -8,11 +8,7 @@ export const PAYMENT_METHOD_OPTIONS: ReadonlyArray<{
   { value: "transfer", label: "Transferencia" },
 ];
 
-export type OrderStatus =
-  | "production"
-  | "ready"
-  | "delivered"
-  | "cancelled";
+export type OrderStatus = "production" | "ready" | "delivered" | "cancelled";
 
 export const ORDER_STATUS_OPTIONS: ReadonlyArray<{
   value: OrderStatus;
@@ -23,6 +19,16 @@ export const ORDER_STATUS_OPTIONS: ReadonlyArray<{
   { value: "delivered", label: "Entregado" },
   { value: "cancelled", label: "Cancelado" },
 ];
+
+export interface OrderItem {
+  id: string;
+  order_id?: string;
+  service_id: string;
+  meters: number;
+  unit_price: number;
+  subtotal: number;
+  services?: OrderService;
+}
 
 export interface Client {
   id: string;
@@ -44,8 +50,10 @@ export interface OrderService {
 export interface Order {
   id: string;
   client_id: string;
-  service_id: string;
-  meters: number;
+  service_id?: string | null;
+  meters?: number;
+  services?: OrderService;
+  order_items?: OrderItem[];
   subtotal?: number;
   discount?: number;
   total: number;
@@ -57,14 +65,13 @@ export interface Order {
   created_at: string;
   updated_at?: string;
   clients?: Client;
-  services?: OrderService;
   notified_at?: string | null;
 }
 
-export interface RpcResponse {
+export interface RpcResponse<T = unknown> {
   success: boolean;
   message?: string;
-  data?: any;
+  data?: T;
 }
 
 export interface OrderItemInput {

@@ -471,6 +471,7 @@ export function OrderForm({
               </div>
             </div>
           </div>
+          
           {/* Botón discreto para agregar / quitar seña */}
           <div className="flex items-center justify-between">
             <span className={LABEL_CLASS}>Anticipo / Seña</span>
