@@ -45,7 +45,7 @@ export function buildOrderReadyWhatsAppUrl(params: {
 Horario 9:30 a 20:00 hs
 Sábado 10:00 a 17:00 hs
 
-Te paso tu saldo: $${formattedTotal}
+Te paso tu saldo: ${formattedTotal}
 Alias: dtf.pablo
 Titular: Barrionuevo Micaela`;
 

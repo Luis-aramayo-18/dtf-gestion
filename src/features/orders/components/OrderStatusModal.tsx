@@ -11,6 +11,7 @@ import {
   type RpcResponse,
   type UpdateOrderStatusPayload,
 } from "../types/orders";
+import { buildOrderReadyWhatsAppUrl } from "../../../utils/whatsapp";
 
 import { Modal } from "../../../components/Modal";
 import { ActionButton } from "../../../components/ActionButton";
@@ -53,24 +54,6 @@ function getRemainingAmount(order: Order): number {
   }
   const paid = Number(order.deposit || 0);
   return Math.max(0, Number((Number(order.total || 0) - paid).toFixed(2)));
-}
-
-function buildWhatsAppUrl(order: Order): string | null {
-  const rawPhone = (order.clients?.phone || "").replace(/\D/g, "");
-  const clientName = order.clients?.name?.trim();
-  const greeting = clientName ? `Hola ${clientName}` : "Hola";
-  const text = encodeURIComponent(
-    `${greeting}, te avisamos que tu pedido ya está listo para retirar.`,
-  );
-
-  if (!rawPhone) {
-    return `https://wa.me/?text=${text}`;
-  }
-
-  const normalizedPhone = rawPhone.startsWith("54")
-    ? rawPhone
-    : `549${rawPhone}`;
-  return `https://wa.me/${normalizedPhone}?text=${text}`;
 }
 
 export function OrderStatusModal({
@@ -129,15 +112,30 @@ export function OrderStatusModal({
       return;
     }
 
+    const shouldNotify = status === "ready" && !isNotified && notifyWhatsApp;
+    const waUrl = shouldNotify
+      ? buildOrderReadyWhatsAppUrl({
+          phone: order.clients?.phone, // ajustá si tu tipo Order usa otro campo
+          clientName: order.clients?.name,
+          serviceName: order.services?.name, // opcional según tu tipo Order
+          meters: order.meters,
+          total: remainingAmount,
+        })
+      : null;
+
+    // Abre la pestaña antes del await para reducir bloqueos de pop-up en móvil
+    const popupRef = waUrl ? window.open("", "_blank") : null;
+
     const result = await onConfirm({
       orderId: order.id,
       status,
-      notifyWhatsApp: status === "ready" ? notifyWhatsApp : false,
+      notifyWhatsApp: shouldNotify && Boolean(waUrl),
       paymentAmount: status === "delivered" ? remainingAmount : undefined,
       paymentMethod: status === "delivered" ? paymentMethod : undefined,
     });
 
     if (result === false) {
+      popupRef?.close();
       setError("No se pudo actualizar el estado de la orden.");
       return;
     }
@@ -148,15 +146,17 @@ export function OrderStatusModal({
       "success" in result &&
       result.success === false
     ) {
+      popupRef?.close();
       setError(
         result.message || "No se pudo actualizar el estado de la orden.",
       );
       return;
     }
 
-    if (status === "ready" && notifyWhatsApp) {
-      const waUrl = buildWhatsAppUrl(order);
-      if (waUrl) {
+    if (waUrl) {
+      if (popupRef) {
+        popupRef.location.href = waUrl;
+      } else {
         window.open(waUrl, "_blank", "noopener,noreferrer");
       }
     }
