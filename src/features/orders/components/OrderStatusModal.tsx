@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+
 import {
   ORDER_STATUS_OPTIONS,
   PAYMENT_METHOD_OPTIONS,
@@ -10,6 +11,7 @@ import {
   type RpcResponse,
   type UpdateOrderStatusPayload,
 } from "../types/orders";
+
 import { Modal } from "../../../components/Modal";
 import { ActionButton } from "../../../components/ActionButton";
 import {
@@ -185,10 +187,7 @@ export function OrderStatusModal({
         </div>
       </header>
 
-      <form
-        onSubmit={handleSubmit}
-        className="flex flex-col flex-1 min-h-0"
-      >
+      <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
         {/* MAIN */}
         <main className="flex-1 min-h-0 overflow-y-auto px-4 space-y-4 py-2">
           {error && (

@@ -1,5 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { UserPlus, Check, X, RotateCcw, Tag, Plus, ShoppingCart } from "lucide-react";
+import {
+  UserPlus,
+  Check,
+  X,
+  RotateCcw,
+  Tag,
+  Plus,
+  ShoppingCart,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 import { ORDER_STATUS_OPTIONS, PAYMENT_METHOD_OPTIONS } from "../types/orders";
@@ -112,6 +120,19 @@ export function OrderForm({
   const [showDepositCard, setShowDepositCard] = useState<boolean>(
     Boolean(deposit && deposit > 0),
   );
+
+  const [metersInput, setMetersInput] = useState(String(meters));
+
+  useEffect(() => {
+    const numericInput = Number(metersInput.replace(",", "."));
+    if (
+      metersInput === "" ||
+      Number.isNaN(numericInput) ||
+      numericInput !== meters
+    ) {
+      setMetersInput(String(meters));
+    }
+  }, [meters]);
 
   const handleToggleDeposit = () => {
     if (showDepositCard) {
@@ -411,14 +432,36 @@ export function OrderForm({
               <label className={`${LABEL_CLASS} mb-1.5`}>Metros</label>
               <div className="relative">
                 <input
-                  type="number"
-                  step="0.1"
-                  min="0.1"
+                  type="text"
+                  inputMode="decimal"
+                  enterKeyHint="done"
                   required
-                  value={meters}
+                  value={metersInput}
                   onChange={(e) => {
-                    setMeters(Math.max(0.1, Number(e.target.value)));
-                    setManualPrice(null);
+                    // Permite solo dígitos, un punto o una coma
+                    const raw = e.target.value.replace(/[^0-9.,]/g, "");
+                    setMetersInput(raw);
+
+                    const parsed = Number(raw.replace(",", "."));
+                    if (raw !== "" && !Number.isNaN(parsed) && parsed > 0) {
+                      setMeters(parsed);
+                      setManualPrice(null);
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsed = Number(metersInput.replace(",", "."));
+                    if (
+                      metersInput.trim() === "" ||
+                      Number.isNaN(parsed) ||
+                      parsed < 0.1
+                    ) {
+                      setMeters(0.1);
+                      setMetersInput("0.1");
+                      setManualPrice(null);
+                    } else {
+                      setMeters(parsed);
+                      setMetersInput(String(parsed));
+                    }
                   }}
                   className={`${INPUT_CLASS} pr-9`}
                 />
