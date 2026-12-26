@@ -21,6 +21,9 @@ export function OrdersPage() {
     selectedService,
     startDate,
     endDate,
+    hasMore,
+    loadingMore,
+    loadingOrders,
     setToast,
     setSearchQuery,
     createOrder,
@@ -32,6 +35,7 @@ export function OrdersPage() {
     setEndDate,
     resetFilters,
     markOrderNotified,
+    loadMoreOrders,
   } = useOrders();
 
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
@@ -76,6 +80,10 @@ export function OrdersPage() {
           orders={orders}
           onStatusChange={updateOrderStatus}
           onNotifyOrder={markOrderNotified}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          loadingOrders={loadingOrders}
+          loadMoreOrders={loadMoreOrders}
         />
       )}
 

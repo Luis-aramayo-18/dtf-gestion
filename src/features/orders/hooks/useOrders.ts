@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 import { useServices } from "../../services/hooks/useServices";
 import {
@@ -33,7 +33,7 @@ export function useOrders() {
   // Paginación
   const [offset, setOffset] = useState(0);
   const [totalOrders, setTotalOrders] = useState(0);
-  const limit = 60;
+  const limit = 50;
 
   // Estados de filtros
   const [searchQuery, setSearchQuery] = useState("");
@@ -45,6 +45,12 @@ export function useOrders() {
     message: string;
     type: "success" | "error";
   } | null>(null);
+
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const ordersRef = useRef<Order[]>([]);
+
+  ordersRef.current = orders;
 
   const currentFilters = useCallback(
     (overrideOffset = offset): GetOrdersParams => ({
@@ -58,40 +64,98 @@ export function useOrders() {
     [searchQuery, selectedService, startDate, endDate, limit, offset],
   );
 
+  const buildFilters = useCallback(
+    (targetOffset: number): GetOrdersParams => ({
+      search: searchQuery,
+      serviceId: selectedService || null,
+      startDate: startDate || null,
+      endDate: endDate || null,
+      limit,
+      offset: targetOffset,
+    }),
+    [searchQuery, selectedService, startDate, endDate, limit],
+  );
+
   const getOrders = useCallback(
     async (
       params: GetOrdersParams = {},
+      options: { append?: boolean } = {},
     ): Promise<{ orders: Order[]; total: number }> => {
-      setLoadingOrders(true);
+      const append = options.append ?? false;
+      const requestedLimit = params.limit ?? limit;
+
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoadingOrders(true);
+      }
+
       try {
         const result = await fetchOrdersRpc(params);
-
         if (!result.ok) {
           setToast({ message: result.message, type: "error" });
           return { orders: [], total: 0 };
         }
 
-        setOrders(result.orders);
         setTotalOrders(result.total);
+
+        if (!append) {
+          setOrders(result.orders);
+          setHasMore(
+            result.orders.length < result.total &&
+              result.orders.length >= requestedLimit,
+          );
+          return { orders: result.orders, total: result.total };
+        }
+
+        const prev = ordersRef.current;
+        const seenIds = new Set(prev.map((o) => o.id));
+        const nextUnique = result.orders.filter((o) => !seenIds.has(o.id));
+        const merged = [...prev, ...nextUnique];
+
+        setOrders(merged);
+        setHasMore(
+          merged.length < result.total &&
+            result.orders.length >= requestedLimit &&
+            nextUnique.length > 0,
+        );
+
         return { orders: result.orders, total: result.total };
       } finally {
         setLoadingOrders(false);
+        setLoadingMore(false);
       }
     },
-    [],
+    [limit],
   );
+
+  const loadMoreOrders = useCallback(async () => {
+    if (loadingOrders || loadingMore || !hasMore) return;
+
+    const nextOffset = ordersRef.current.length;
+    setOffset(nextOffset);
+    await getOrders(buildFilters(nextOffset), { append: true });
+  }, [loadingOrders, loadingMore, hasMore, getOrders, buildFilters]);
 
   useEffect(() => {
     setLoadingOrders(true);
 
     const timerId = window.setTimeout(() => {
-      getOrders(currentFilters());
+      setOffset(0);
+      void getOrders(buildFilters(0), { append: false });
     }, 300);
 
     return () => {
       window.clearTimeout(timerId);
     };
-  }, [currentFilters, getOrders]);
+  }, [
+    searchQuery,
+    selectedService,
+    startDate,
+    endDate,
+    buildFilters,
+    getOrders,
+  ]);
 
   const handleSearchChange = (value: string) => {
     setOffset(0);
@@ -125,13 +189,16 @@ export function useOrders() {
     orderData: CreateOrderInput,
   ): Promise<RpcResponse> => {
     const response = await createOrderRpc(orderData);
-    const message = response.message ?? (
-      response.success ? "¡Pedido creado con éxito!" : "Error al crear pedido."
-    );
+    const message =
+      response.message ??
+      (response.success
+        ? "¡Pedido creado con éxito!"
+        : "Error al crear pedido.");
 
     if (response.success) {
       setToast({ message, type: "success" });
-      await getOrders(currentFilters());
+      setOffset(0);
+      await getOrders(buildFilters(0), { append: false });
     } else {
       setToast({ message, type: "error" });
     }
@@ -202,11 +269,11 @@ export function useOrders() {
     email?: string;
   }): Promise<Client | null> => {
     const response = await createClientRpc(clientData);
-    const message = response.message ?? (
-      response.success
+    const message =
+      response.message ??
+      (response.success
         ? "¡Cliente creado con éxito!"
-        : "No se pudo crear el cliente."
-    );
+        : "No se pudo crear el cliente.");
 
     if (response.success && response.data) {
       setClients((prev) => [...prev, response.data!]);
@@ -287,6 +354,9 @@ export function useOrders() {
     startDate,
     endDate,
     toast,
+    loadingMore,
+    hasMore,
+    loadingOrders,
     setToast,
     setOffset,
     setSearchQuery: handleSearchChange,
@@ -301,5 +371,6 @@ export function useOrders() {
     refreshData,
     resetFilters,
     markOrderNotified,
+    loadMoreOrders,
   };
 }
