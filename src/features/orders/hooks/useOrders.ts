@@ -8,7 +8,6 @@ import {
   markOrderNotifiedRpc,
   searchClientsRpc,
   updateOrderStatusRpc,
-  type CreateOrderInput,
 } from "../services/ordersService";
 
 import type {
@@ -17,6 +16,7 @@ import type {
   Order,
   RpcResponse,
   UpdateOrderStatusPayload,
+  CreateOrderInput
 } from "../types/orders";
 
 export function useOrders() {

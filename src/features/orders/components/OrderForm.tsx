@@ -22,11 +22,30 @@ import { ModalHeader } from "../../../components/ModalHeader";
 import { ActionButton } from "../../../components/ActionButton";
 import { SearchInput } from "../../../components/SearchInput";
 
+interface OrderItemDraft {
+  rowId: string;
+  serviceId: string;
+  meters: number;
+  metersInput: string;
+  manualPrice: number | null;
+}
+
+export interface OrderItemPayload {
+  service_id: string;
+  meters: number;
+  unit_price: number;
+  subtotal: number;
+}
+
+export type OrderFormSubmitPayload = Partial<Order> & {
+  items?: OrderItemPayload[];
+};
+
 interface OrderFormProps {
   clients: Client[];
   services: any[];
   initialClientId?: string;
-  onSubmit: (orderData: Partial<Order>) => Promise<void>;
+  onSubmit: (orderData: OrderFormSubmitPayload) => Promise<void>;
   onOpenClientForm: () => void;
   onSearchClients?: (query: string, limit?: number) => Promise<Client[]>;
 }
@@ -41,6 +60,26 @@ const INPUT_CLASS =
 
 const LINK_CLASS =
   "text-xs font-medium text-orange-600 dark:text-orange-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer";
+
+const ITEM_TRANSITION = {
+  duration: 0.2,
+  ease: [0.22, 1, 0.36, 1] as const,
+};
+
+function createEmptyItem(defaultServiceId = ""): OrderItemDraft {
+  const rowId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
+  return {
+    rowId,
+    serviceId: defaultServiceId,
+    meters: 1,
+    metersInput: "1",
+    manualPrice: null,
+  };
+}
 
 function formatClientLabel(client: Client): string {
   return client.phone ? `${client.name} (${client.phone})` : client.name;
@@ -102,8 +141,9 @@ export function OrderForm({
   const skipNextSearchRef = useRef(false);
   const clientBoxRef = useRef<HTMLDivElement>(null);
 
-  const [serviceId, setServiceId] = useState("");
-  const [meters, setMeters] = useState<number>(1);
+  const [items, setItems] = useState<OrderItemDraft[]>(() => [
+    createEmptyItem(""),
+  ]);
 
   const [manualPrice, setManualPrice] = useState<number | null>(null);
   const [showDiscount, setShowDiscount] = useState(false);
@@ -120,19 +160,6 @@ export function OrderForm({
   const [showDepositCard, setShowDepositCard] = useState<boolean>(
     Boolean(deposit && deposit > 0),
   );
-
-  const [metersInput, setMetersInput] = useState(String(meters));
-
-  useEffect(() => {
-    const numericInput = Number(metersInput.replace(",", "."));
-    if (
-      metersInput === "" ||
-      Number.isNaN(numericInput) ||
-      numericInput !== meters
-    ) {
-      setMetersInput(String(meters));
-    }
-  }, [meters]);
 
   const handleToggleDeposit = () => {
     if (showDepositCard) {
@@ -211,19 +238,38 @@ export function OrderForm({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isDropdownOpen]);
 
-  const selectedService = useMemo(
-    () => services.find((s) => s.id === serviceId),
-    [services, serviceId],
-  );
+  const computedItems = useMemo(() => {
+    return items.map((item) => {
+      const service = services.find((s) => s.id === item.serviceId);
+      const safeMeters = Math.max(0, Number(item.meters) || 0);
+      const unitPrice = getUnitPriceForMeters(service, safeMeters);
+      const autoSubtotal = Number((unitPrice * safeMeters).toFixed(2));
+      const subtotal =
+        item.manualPrice !== null ? item.manualPrice : autoSubtotal;
 
-  const unitPrice = useMemo(
-    () => getUnitPriceForMeters(selectedService, meters),
-    [selectedService, meters],
-  );
+      return {
+        ...item,
+        service,
+        unitPrice,
+        subtotal,
+      };
+    });
+  }, [items, services]);
 
   const autoPrice = useMemo(
-    () => Number((unitPrice * meters).toFixed(2)),
-    [unitPrice, meters],
+    () =>
+      Number(
+        computedItems.reduce((acc, row) => acc + row.subtotal, 0).toFixed(2),
+      ),
+    [computedItems],
+  );
+
+  const totalMeters = useMemo(
+    () =>
+      Number(
+        items.reduce((acc, row) => acc + (Number(row.meters) || 0), 0).toFixed(2),
+      ),
+    [items],
   );
 
   const basePrice = manualPrice !== null ? manualPrice : autoPrice;
@@ -236,6 +282,31 @@ export function OrderForm({
   const afterDiscount = Math.max(0, basePrice - discountAmount);
   const safeDeposit = Math.min(Math.max(0, deposit), afterDiscount);
   const finalPrice = Math.max(0, afterDiscount - safeDeposit);
+
+  const updateItem = (
+    rowId: string,
+    patch: Partial<OrderItemDraft> | ((prev: OrderItemDraft) => OrderItemDraft),
+  ) => {
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.rowId !== rowId) return item;
+        return typeof patch === "function" ? patch(item) : { ...item, ...patch };
+      }),
+    );
+    setManualPrice(null);
+  };
+
+  const addItem = () => {
+    setItems((prev) => [...prev, createEmptyItem("")]);
+    setManualPrice(null);
+  };
+
+  const removeItem = (rowId: string) => {
+    setItems((prev) =>
+      prev.length > 1 ? prev.filter((i) => i.rowId !== rowId) : prev,
+    );
+    setManualPrice(null);
+  };
 
   const handleSelectClient = (client: Client) => {
     skipNextSearchRef.current = true;
@@ -257,14 +328,14 @@ export function OrderForm({
     setClientId("");
     setClientSearch("");
     setClientResults(clients);
-    setServiceId("");
-    setMeters(1);
+    setItems([createEmptyItem("")]);
     setManualPrice(null);
     setShowDiscount(false);
     setDiscountType("percent");
     setDiscountValue(0);
     setDeposit(0);
     setPaymentMethod(null);
+    setShowDepositCard(false);
     setNotes("");
   };
 
@@ -272,10 +343,31 @@ export function OrderForm({
     e.preventDefault();
     setLoading(true);
 
+    const payloadItems: OrderItemPayload[] = computedItems.map((row) => {
+      const metersNum = Number(row.meters) || 0;
+      const subtotalNum = Number(row.subtotal) || 0;
+      const unitPriceNum =
+        row.unitPrice > 0
+          ? row.unitPrice
+          : metersNum > 0
+            ? Number((subtotalNum / metersNum).toFixed(2))
+            : 0;
+
+      return {
+        service_id: row.serviceId,
+        meters: metersNum,
+        unit_price: unitPriceNum,
+        subtotal: subtotalNum,
+      };
+    });
+
+    const primaryItem = payloadItems[0];
+
     await onSubmit({
       client_id: clientId,
-      service_id: serviceId,
-      meters: Number(meters),
+      service_id: primaryItem?.service_id,
+      meters: totalMeters,
+      items: payloadItems,
       subtotal: basePrice,
       discount: discountAmount,
       total: afterDiscount,
@@ -406,72 +498,131 @@ export function OrderForm({
             )}
           </div>
 
-          {/* Servicio y Metros */}
-          <div className="grid grid-cols-12 gap-3 items-end">
-            <div className="col-span-8">
-              <label className={`${LABEL_CLASS} mb-1.5`}>Servicio</label>
-              <select
-                required
-                value={serviceId}
-                onChange={(e) => {
-                  setServiceId(e.target.value);
-                  setManualPrice(null);
-                }}
-                className={INPUT_CLASS}
+          {/* Servicios y Metros (multi-ítem) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className={LABEL_CLASS}>Servicios y metros</span>
+              <button
+                type="button"
+                onClick={addItem}
+                className="text-xs font-medium text-orange-600 dark:text-orange-400 hover:underline inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
-                <option value="">Seleccionar servicio...</option>
-                {services.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} ({s.roll_width_cm} cm)
-                  </option>
-                ))}
-              </select>
+                <Plus size={13} /> Agregar servicio
+              </button>
             </div>
 
-            <div className="col-span-4">
-              <label className={`${LABEL_CLASS} mb-1.5`}>Metros</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  enterKeyHint="done"
-                  required
-                  value={metersInput}
-                  onChange={(e) => {
-                    // Permite solo dígitos, un punto o una coma
-                    const raw = e.target.value.replace(/[^0-9.,]/g, "");
-                    setMetersInput(raw);
+            <AnimatePresence initial={false} mode="popLayout">
+              {computedItems.map((item, index) => (
+                <motion.div
+                  key={item.rowId}
+                  layout="position"
+                  initial={{ opacity: 0, y: -8, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.985 }}
+                  transition={ITEM_TRANSITION}
+                  className="grid grid-cols-12 gap-2.5 items-end rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/35 p-2.5"
+                >
+                  <div
+                    className={items.length > 1 ? "col-span-7" : "col-span-8"}
+                  >
+                    <label className={`${LABEL_CLASS} mb-1.5`}>
+                      Servicio {items.length > 1 ? `#${index + 1}` : ""}
+                    </label>
+                    <select
+                      required
+                      value={item.serviceId}
+                      onChange={(e) =>
+                        updateItem(item.rowId, {
+                          serviceId: e.target.value,
+                          manualPrice: null,
+                        })
+                      }
+                      className={INPUT_CLASS}
+                    >
+                      <option value="">Seleccionar servicio...</option>
+                      {services.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.roll_width_cm} cm)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                    const parsed = Number(raw.replace(",", "."));
-                    if (raw !== "" && !Number.isNaN(parsed) && parsed > 0) {
-                      setMeters(parsed);
-                      setManualPrice(null);
-                    }
-                  }}
-                  onBlur={() => {
-                    const parsed = Number(metersInput.replace(",", "."));
-                    if (
-                      metersInput.trim() === "" ||
-                      Number.isNaN(parsed) ||
-                      parsed < 0.1
-                    ) {
-                      setMeters(0.1);
-                      setMetersInput("0.1");
-                      setManualPrice(null);
-                    } else {
-                      setMeters(parsed);
-                      setMetersInput(String(parsed));
-                    }
-                  }}
-                  className={`${INPUT_CLASS} pr-9`}
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
-                  mts
-                </span>
-              </div>
-            </div>
+                  <div className="col-span-4">
+                    <label className={`${LABEL_CLASS} mb-1.5`}>Metros</label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        enterKeyHint="done"
+                        required
+                        value={item.metersInput}
+                        onChange={(e) => {
+                          const raw = e.target.value.replace(/[^0-9.,]/g, "");
+                          const parsed = Number(raw.replace(",", "."));
+                          const isValid =
+                            raw !== "" && !Number.isNaN(parsed) && parsed > 0;
+
+                          updateItem(item.rowId, (prev) => ({
+                            ...prev,
+                            metersInput: raw,
+                            meters: isValid ? parsed : prev.meters,
+                            manualPrice: isValid ? null : prev.manualPrice,
+                          }));
+                        }}
+                        onBlur={() => {
+                          const parsed = Number(
+                            item.metersInput.replace(",", "."),
+                          );
+                          const finalMeters =
+                            item.metersInput.trim() === "" ||
+                            Number.isNaN(parsed) ||
+                            parsed < 0.1
+                              ? 0.1
+                              : parsed;
+
+                          updateItem(item.rowId, {
+                            meters: finalMeters,
+                            metersInput: String(finalMeters),
+                            manualPrice: null,
+                          });
+                        }}
+                        className={`${INPUT_CLASS} pr-9`}
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                        mts
+                      </span>
+                    </div>
+                  </div>
+
+                  {items.length > 1 && (
+                    <div className="col-span-1 flex justify-end pb-1">
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.rowId)}
+                        aria-label={`Quitar servicio ${index + 1}`}
+                        className="rounded-lg p-2 text-gray-400 hover:bg-red-500/10 hover:text-red-400 transition-colors cursor-pointer"
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  )}
+
+                  {item.serviceId && (
+                    <div className="col-span-12 flex items-center justify-between pt-1 text-[11px] text-gray-500 dark:text-gray-400 tabular-nums">
+                      <span>
+                        Unitario: ${item.unitPrice.toLocaleString("es-AR")} / m
+                      </span>
+                      <span className="font-medium text-gray-700 dark:text-gray-200">
+                        Subtotal: ${item.subtotal.toLocaleString("es-AR")}
+                      </span>
+                    </div>
+                  )}
+                </motion.div>
+              ))}
+            </AnimatePresence>
           </div>
-          
+
           {/* Botón discreto para agregar / quitar seña */}
           <div className="flex items-center justify-between">
             <span className={LABEL_CLASS}>Anticipo / Seña</span>

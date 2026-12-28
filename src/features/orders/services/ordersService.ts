@@ -5,16 +5,14 @@ import type {
   Client,
   GetOrdersParams,
   Order,
-  OrderItemInput,
+  CreateOrderInput,
   RpcResponse,
   UpdateOrderStatusPayload,
 } from "../types/orders";
 
 const ordersRpc = () => supabase.schema("orders_rpc");
 
-export interface CreateOrderInput extends Partial<Order> {
-  items?: OrderItemInput[];
-}
+
 
 export async function fetchOrdersRpc(
   params: GetOrdersParams,
@@ -39,17 +37,25 @@ export async function fetchOrdersRpc(
       };
     }
 
-    const response = data as RpcResponse<{ orders?: Order[]; total?: number }> | null;
+    const response = data as RpcResponse<{
+      orders?: Order[];
+      total?: number;
+    }> | null;
     if (!response?.success) {
       return {
         ok: false,
-        message: extractRpcMessage(response, "No se pudieron cargar las órdenes."),
+        message: extractRpcMessage(
+          response,
+          "No se pudieron cargar las órdenes.",
+        ),
         orders: [],
         total: 0,
       };
     }
 
-    const rawList = Array.isArray(response.data?.orders) ? response.data.orders : [];
+    const rawList = Array.isArray(response.data?.orders)
+      ? response.data.orders
+      : [];
     const orders: Order[] = rawList.map((row) => ({
       ...row,
       meters: Number(row.meters ?? 0),
@@ -66,18 +72,26 @@ export async function fetchOrdersRpc(
   } catch (err: unknown) {
     return {
       ok: false,
-      message: extractRpcMessage(err, "Error inesperado al obtener las órdenes."),
+      message: extractRpcMessage(
+        err,
+        "Error inesperado al obtener las órdenes.",
+      ),
       orders: [],
       total: 0,
     };
   }
 }
 
-export async function createOrderRpc(orderData: CreateOrderInput): Promise<RpcResponse> {
+export async function createOrderRpc(
+  orderData: CreateOrderInput,
+): Promise<RpcResponse> {
   try {
-    if (!orderData.client_id) throw new Error("Debe seleccionar un cliente.");
+    if (!orderData.client_id) {
+      throw new Error("Debe seleccionar un cliente.");
+    }
 
-    const hasItems = Array.isArray(orderData.items) && orderData.items.length > 0;
+    const hasItems =
+      Array.isArray(orderData.items) && orderData.items.length > 0;
     if (!hasItems && !orderData.service_id) {
       throw new Error("Debe seleccionar al menos un servicio.");
     }
@@ -93,7 +107,8 @@ export async function createOrderRpc(orderData: CreateOrderInput): Promise<RpcRe
     const safeTotal = Math.max(0, Number(orderData.total));
     const safeDiscount = Math.max(0, Number(orderData.discount ?? 0));
     const safeSubtotal =
-      orderData.subtotal !== undefined && !Number.isNaN(Number(orderData.subtotal))
+      orderData.subtotal !== undefined &&
+      !Number.isNaN(Number(orderData.subtotal))
         ? Math.max(0, Number(orderData.subtotal))
         : safeTotal + safeDiscount;
     const safeDeposit = Math.min(
@@ -101,7 +116,28 @@ export async function createOrderRpc(orderData: CreateOrderInput): Promise<RpcRe
       safeTotal,
     );
 
-    const firstItem = orderData.items?.[0];
+    const normalizedItems = hasItems
+      ? orderData.items!.map((item) => {
+          const metersNum = Math.max(0, Number(item.meters ?? 0));
+          const subtotalNum = Math.max(0, Number(item.subtotal ?? 0));
+          const unitPriceNum =
+            item.unit_price !== undefined &&
+            !Number.isNaN(Number(item.unit_price))
+              ? Math.max(0, Number(item.unit_price))
+              : metersNum > 0
+                ? Number((subtotalNum / metersNum).toFixed(2))
+                : 0;
+
+          return {
+            service_id: item.service_id,
+            meters: metersNum,
+            unit_price: unitPriceNum,
+            subtotal: subtotalNum,
+          };
+        })
+      : null;
+
+    const firstItem = normalizedItems?.[0];
     const { data, error } = await ordersRpc().rpc("create_order", {
       p_client_id: orderData.client_id,
       p_service_id: firstItem?.service_id ?? orderData.service_id,
@@ -113,7 +149,7 @@ export async function createOrderRpc(orderData: CreateOrderInput): Promise<RpcRe
       p_payment_method: orderData.payment_method ?? null,
       p_status: orderData.status || "production",
       p_notes: orderData.notes?.trim() || null,
-      // Cuando migres la RPC en Supabase, sumás p_items: orderData.items ?? null
+      p_items: normalizedItems,
     });
 
     if (error) {
@@ -135,7 +171,9 @@ export async function createOrderRpc(orderData: CreateOrderInput): Promise<RpcRe
       ...response,
       message: extractRpcMessage(
         response,
-        response.success ? "¡Pedido creado con éxito!" : "Error al crear pedido.",
+        response.success
+          ? "¡Pedido creado con éxito!"
+          : "Error al crear pedido.",
       ),
     };
   } catch (err: unknown) {
@@ -205,7 +243,9 @@ export async function createClientRpc(clientData: {
       ...response,
       message: extractRpcMessage(
         response,
-        response.success ? "¡Cliente creado con éxito!" : "No se pudo crear el cliente.",
+        response.success
+          ? "¡Cliente creado con éxito!"
+          : "No se pudo crear el cliente.",
       ),
     };
   } catch (err: unknown) {
@@ -233,10 +273,12 @@ export async function searchClientsRpc(
       };
     }
 
-    return (data as RpcResponse<Client[]>) || {
-      success: false,
-      message: "No se pudieron obtener los clientes.",
-    };
+    return (
+      (data as RpcResponse<Client[]>) || {
+        success: false,
+        message: "No se pudieron obtener los clientes.",
+      }
+    );
   } catch (err: unknown) {
     return {
       success: false,
@@ -256,14 +298,19 @@ export async function markOrderNotifiedRpc(
     if (error) {
       return {
         success: false,
-        message: extractRpcMessage(error, "Error al registrar la notificación."),
+        message: extractRpcMessage(
+          error,
+          "Error al registrar la notificación.",
+        ),
       };
     }
 
-    return (data as RpcResponse<{ notified_at?: string }>) || {
-      success: false,
-      message: "No se pudo marcar como notificado.",
-    };
+    return (
+      (data as RpcResponse<{ notified_at?: string }>) || {
+        success: false,
+        message: "No se pudo marcar como notificado.",
+      }
+    );
   } catch (err: unknown) {
     return {
       success: false,

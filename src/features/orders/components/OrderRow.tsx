@@ -23,13 +23,19 @@ interface OrderRowProps {
   onNotifyClick: (order: Order) => void;
 }
 
+function formatMeters(value: number): string {
+  return `${Number(value ?? 0).toLocaleString("es-AR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })} m`;
+}
+
 export function OrderRow({
   order,
   onSelectOrder,
   onNotifyClick,
 }: OrderRowProps) {
-  const badgeStyle =
-    STATUS_STYLES[order.status] || PAYMENT_SELECT_STYLES.empty;
+  const badgeStyle = STATUS_STYLES[order.status] || PAYMENT_SELECT_STYLES.empty;
 
   const isReady = order.status === "ready";
   const isDelivered = order.status === "delivered";
@@ -44,8 +50,18 @@ export function OrderRow({
   const deposit = Number(order.deposit ?? 0);
   const finalPrice = getRemainingAmount(order);
 
+  const items = order.order_items ?? [];
+  const hasMultipleItems = items.length > 1;
   const totalMeters = getOrderTotalMeters(order);
   const itemsSummary = getOrderItemsSummary(order);
+
+  const serviceNames = hasMultipleItems
+    ? items.map((item) => item.services?.name || "Servicio")
+    : [items[0]?.services?.name || itemsSummary];
+
+  const serviceMeters = hasMultipleItems
+    ? items.map((item) => Number(item.meters ?? 0))
+    : [totalMeters];
 
   const paymentStyle = order.payment_method
     ? PAYMENT_SELECT_STYLES[order.payment_method]
@@ -65,21 +81,56 @@ export function OrderRow({
         )}
       </td>
 
-      {/* Servicio (compatible con order_items y legacy) */}
+     {/* Servicio */}
       <td
-        className="py-3.5 px-4 align-middle text-gray-700 dark:text-gray-300 max-w-60 truncate"
-        title={itemsSummary}
+        className="py-3.5 px-4 align-middle text-gray-700 dark:text-gray-300 max-w-60"
+        title={serviceNames.join(" • ")}
       >
-        {itemsSummary}
+        {hasMultipleItems ? (
+          <div className="flex flex-col gap-1">
+            {serviceNames.map((name, idx) => (
+              <div
+                key={items[idx]?.id ?? `${items[idx]?.service_id}-${idx}`}
+                className="h-5 flex items-center text-sm truncate"
+              >
+                {name}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="h-5 flex items-center truncate">
+            {serviceNames[0]}
+          </div>
+        )}
       </td>
 
-      {/* Metros */}
-      <td className="py-3.5 px-4 align-middle text-right font-medium text-gray-800 dark:text-gray-200 tabular-nums whitespace-nowrap">
-        {totalMeters.toLocaleString("es-AR", {
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 2,
-        })}{" "}
-        m
+      {/* Metros: números tenues por ítem y total en blanco con "m" */}
+      <td className="py-3.5 px-4 align-middle tabular-nums whitespace-nowrap">
+        {hasMultipleItems ? (
+          <div className="flex items-center justify-end gap-3">
+            <div className="flex flex-col items-end gap-1">
+              {serviceMeters.map((mts, idx) => (
+                <div
+                  key={items[idx]?.id ?? `${items[idx]?.service_id}-${idx}`}
+                  className="h-5 flex items-center text-xs font-medium text-gray-400 dark:text-gray-500"
+                >
+                  {Number(mts ?? 0).toLocaleString("es-AR", {
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 2,
+                  })}
+                </div>
+              ))}
+            </div>
+
+            <span className="h-5 flex items-center text-sm font-semibold text-gray-900 dark:text-white">
+              {formatMeters(totalMeters)}
+            </span>
+          </div>
+        ) : (
+          <div className="h-5 flex items-center justify-end text-sm font-semibold text-gray-900 dark:text-white">
+            {formatMeters(totalMeters)}
+          </div>
+        )}
       </td>
 
       {/* Subtotal */}
@@ -174,9 +225,7 @@ export function OrderRow({
           disabled={isDelivered}
           onClick={() => !isDelivered && onSelectOrder(order)}
           title={
-            isDelivered
-              ? "Pedido ya entregado"
-              : "Actualizar estado del pedido"
+            isDelivered ? "Pedido ya entregado" : "Actualizar estado del pedido"
           }
           className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${badgeStyle} ${
             isDelivered

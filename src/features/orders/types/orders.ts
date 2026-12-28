@@ -98,3 +98,7 @@ export interface UpdateOrderStatusPayload {
   paymentAmount?: number;
   paymentMethod?: PaymentMethod;
 }
+
+export interface CreateOrderInput extends Partial<Order> {
+  items?: OrderItemInput[];
+}
